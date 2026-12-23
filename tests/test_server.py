@@ -2,6 +2,7 @@ import json
 import subprocess
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
@@ -96,3 +97,31 @@ def test_kill_tree_stops_the_process_behind_a_cmd_shim(tmp_path):
     assert process.stdout.readline().strip() == "1"
     server._kill_tree(process)
     process.communicate(timeout=10)  # hangs while the real process still holds stdout
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="taskkill is Windows only")
+def test_process_is_killed_even_if_taskkill_fails(monkeypatch):
+    process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+
+    def broken(*args, **kwargs):
+        raise FileNotFoundError("taskkill")
+
+    monkeypatch.setattr(server.subprocess, "run", broken)
+    with pytest.raises(FileNotFoundError):
+        server._kill_tree(process)
+    assert process.wait(timeout=5) != 0
+
+
+def test_codex_that_never_answers_becomes_an_error(monkeypatch, tmp_path):
+    silent = tmp_path / ("codex.cmd" if sys.platform == "win32" else "codex")
+    code = "import time; time.sleep(60)"
+    if sys.platform == "win32":
+        silent.write_text(f'@"{sys.executable}" -c "{code}"\n')
+    else:
+        silent.write_text(f'#!/bin/sh\nexec "{sys.executable}" -c "{code}"\n')
+        silent.chmod(0o755)
+    monkeypatch.setattr(server, "TIMEOUT_S", 2)
+    monkeypatch.setattr(server, "_executable", lambda name: str(silent))
+    started = time.monotonic()
+    assert "without answering" in server.read_provider("codex")["error"]
+    assert time.monotonic() - started < 20

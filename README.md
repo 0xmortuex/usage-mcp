@@ -17,7 +17,7 @@ You need [uv](https://docs.astral.sh/uv/) and Git. Add this to your MCP client's
 }
 ```
 
-You only need the providers you use. One that isn't installed or logged in returns an `error`, and the others still work.
+You only need the providers you use. Codex needs `codex` on your PATH, and Antigravity needs `agy`. A provider that isn't installed or logged in returns an `error`, and the others still work.
 
 ## Example answer
 
@@ -36,7 +36,7 @@ You only need the providers you use. One that isn't installed or logged in retur
 }
 ```
 
-`used_percent` is how much is **used**: 100 means nothing is left. An `error` means unknown, not free.
+`used_percent` is how much is **used**: 100 means nothing is left. An `error` means unknown, not free. A provider that doesn't answer within about 30 seconds also returns an `error`.
 
 ## Where the numbers come from
 

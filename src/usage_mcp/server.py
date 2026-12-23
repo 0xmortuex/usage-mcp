@@ -46,14 +46,16 @@ def _executable(name: str) -> str:
 
 def _kill_tree(process: subprocess.Popen) -> None:
     # An npm-installed codex is a .cmd shim, and kill() alone would leave the real process running.
-    if sys.platform == "win32" and process.poll() is None:
-        subprocess.run(
-            ["taskkill", "/T", "/F", "/PID", str(process.pid)],
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            timeout=TIMEOUT_S,
-        )
-    process.kill()
+    try:
+        if sys.platform == "win32" and process.poll() is None:
+            subprocess.run(
+                ["taskkill", "/T", "/F", "/PID", str(process.pid)],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                timeout=5,
+            )
+    finally:
+        process.kill()
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
