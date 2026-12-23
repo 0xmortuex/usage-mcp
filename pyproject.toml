@@ -2,6 +2,9 @@
 name = "usage-mcp"
 version = "0.1.0"
 description = "Local MCP server that tells AI agents how much Claude, Codex and Antigravity quota is used."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "0xmortuex" }]
 requires-python = ">=3.11"
 dependencies = ["mcp>=2.0.0"]
 
