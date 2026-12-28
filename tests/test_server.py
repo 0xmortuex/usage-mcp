@@ -211,6 +211,19 @@ def test_fresh_t3_reading_needs_no_network_or_login(anthropic, t3_file):
     assert anthropic.asked == 0
 
 
+@pytest.mark.parametrize(
+    "ids, noted",
+    [
+        (["seven_day", "seven_day_fable"], True),
+        (["five_hour", "seven_day"], False),
+        (["seven_day_fable"], False),
+    ],
+)
+def test_note_only_when_there_is_no_five_hour_limit(t3_file, ids, noted):
+    save_t3(t3_file, 1, windows=[{"id": i, "label": "Fable", "usedPercent": 3} for i in ids])
+    assert ("note" in server.read_provider("claude")) == noted
+
+
 def test_t3_reading_works_during_a_block(anthropic, t3_file):
     anthropic.status = 429
     assert "error" in server.read_provider("claude")
@@ -300,6 +313,19 @@ def test_claude_reports_used_percent_per_model():
         {"window": "5-hour", "used_percent": 8, "resets_at": "A"},
         {"window": "weekly, Fable only", "used_percent": 0, "resets_at": None},
     ]
+
+
+def test_limits_without_a_number_are_kept(anthropic, monkeypatch):
+    body = {"limits": [{"kind": "session", "percent": None}, {"kind": "weekly_all", "percent": None}]}
+    windows = server.parse_claude(body)
+    assert [(w["window"], w["used_percent"]) for w in windows] == [
+        ("5-hour", None),
+        ("weekly, all models", None),
+    ]
+    monkeypatch.setattr(server, "_ask_claude", lambda token: windows)
+    for _ in range(2):  # the second answer comes from the shared file
+        answer = server.read_provider("claude")
+        assert answer["limits"] == windows and "note" not in answer
 
 
 def test_codex_names_windows_and_drops_account_id():

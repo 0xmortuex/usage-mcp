@@ -36,9 +36,9 @@ You only need the providers you use. Codex needs `codex` on your PATH, and Antig
 }
 ```
 
-`used_percent` is how much is **used**: 100 means nothing is left. An `error` means unknown, not free. A provider that doesn't answer within about 30 seconds also returns an `error` (Claude can take a minute when another check is running).
+`used_percent` is how much is **used**: 100 means nothing is left, and `null` means the provider lists the limit without a number. An `error` means unknown, not free. A provider that doesn't answer within about 30 seconds also returns an `error` (Claude can take a minute when another check is running).
 
-Claude's entry also has `read_at` and `age_seconds`, because its last answer is reused for 5 minutes. `"source": "T3 Code"` means the numbers come from T3 Code's saved reading (see below). T3 Code can update one limit at a time but saves only one time for all of them, so a limit can be older than `read_at` says, mostly while T3 Code's own checks fail. `t3_problem` means that reading was there but unusable, and says why; the rest of the entry still counts. If Anthropic refuses a check (HTTP 429), the entry has an `error`, plus an `old_reading` if there was an earlier answer. Don't use an old reading as current usage: look at the usage meter in your app instead.
+Claude's entry also has `read_at` and `age_seconds`, because its last answer is reused for 5 minutes. `"source": "T3 Code"` means the numbers come from T3 Code's saved reading (see below). T3 Code can update one limit at a time but saves only one time for all of them, so a limit can be older than `read_at` says, mostly while T3 Code's own checks fail. `t3_problem` means that reading was there but unusable, and says why; the rest of the entry still counts. `note` appears when Claude reports weekly limits but no 5-hour (session) limit, as on Claude Ultra: then only the limits in the list count. T3 Code leaves out a limit it has no number for, so with `"source": "T3 Code"` the note is less certain. If Anthropic refuses a check (HTTP 429), the entry has an `error`, plus an `old_reading` if there was an earlier answer. Don't use an old reading as current usage: look at the usage meter in your app instead.
 
 ## Where the numbers come from
 

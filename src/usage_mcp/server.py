@@ -34,6 +34,10 @@ CLAUDE_REUSE = timedelta(minutes=5)
 CLAUDE_MAX_BLOCK = timedelta(hours=1)
 CLOCK_DRIFT_S = 5
 
+NO_SESSION_NOTE = (
+    "This reading lists no 5-hour (session) limit, so only the limits listed here count."
+)
+
 Window = dict[str, Any]
 
 
@@ -45,8 +49,9 @@ class UsageError(Exception):
         self.old_reading = old_reading
 
 
-def _window(name: str, used_percent: float, resets_at: str | None) -> Window:
-    return {"window": name, "used_percent": round(used_percent, 1), "resets_at": resets_at}
+def _window(name: str, used_percent: float | None, resets_at: str | None) -> Window:
+    used = None if used_percent is None else round(used_percent, 1)
+    return {"window": name, "used_percent": used, "resets_at": resets_at}
 
 
 def _require(windows: list[Window]) -> list[Window]:
@@ -88,11 +93,9 @@ def parse_claude(body: dict[str, Any]) -> list[Window]:
     names = {"session": "5-hour", "weekly_all": "weekly, all models"}
     windows = []
     for limit in body.get("limits") or []:
-        if limit.get("percent") is None:
-            continue
         model = ((limit.get("scope") or {}).get("model") or {}).get("display_name")
         name = f"weekly, {model} only" if model else names.get(limit["kind"], limit["kind"])
-        windows.append(_window(name, limit["percent"], limit.get("resets_at")))
+        windows.append(_window(name, limit.get("percent"), limit.get("resets_at")))
     return _require(windows)
 
 
@@ -179,10 +182,13 @@ def _save_claude(
 
 def _reading(limits: list[Window], read_at: datetime) -> dict[str, Any]:
     age = datetime.now(timezone.utc) - read_at
+    names = {limit["window"] for limit in limits}
+    no_session = "weekly, all models" in names and "5-hour" not in names
     return {
         "read_at": read_at.isoformat(),
         "age_seconds": round(age.total_seconds()),
         "limits": limits,
+        **({"note": NO_SESSION_NOTE} if no_session else {}),
     }
 
 
@@ -216,7 +222,7 @@ def _load_t3() -> dict[str, Any] | None:
             resets_at = (
                 datetime.fromisoformat(resets).astimezone(timezone.utc).isoformat() if resets else None
             )
-            limits.append(_window(name, w["usedPercent"], resets_at))
+            limits.append(_window(name, round(w["usedPercent"], 1), resets_at))
         read_at = datetime.fromisoformat(usage["checkedAt"]).astimezone(timezone.utc)
     except FileNotFoundError:
         return None
@@ -286,7 +292,7 @@ def _read_claude_directly(t3: dict[str, Any] | None) -> dict[str, Any]:
     old = [r for r in (t3, shared) if r and r["age_seconds"] >= -CLOCK_DRIFT_S]
     raise UsageError(
         "Anthropic refused the usage check (HTTP 429: asked too often). Current usage is unknown. "
-        "Do not wait or retry: ask the user for the current usage meter.",
+        "Do not wait or retry. If the user's rules don't cover this, ask the user for the usage meter.",
         min(old, key=lambda reading: reading["age_seconds"], default=None),
     )
 
@@ -390,7 +396,7 @@ def check_usage(
 
     claude = Opus, Sonnet, Haiku, Fable. codex = GPT models such as Luna.
     antigravity = Gemini models such as Hydrogen.
-    used_percent is how much is USED (100 = nothing left). A model stops working when any
+    used_percent is how much is USED (100 = nothing left, null = not known). A model stops working when any
     limit that applies to it reaches 100. Follow the user's own rules on which limits
     matter below that. An "error" entry means unknown, not free.
     Claude's answer can be up to 5 minutes old: see its read_at and age_seconds.
@@ -398,7 +404,11 @@ def check_usage(
     T3 Code's latest update of any limit, so another limit in it can be older than that.
     "t3_problem" means that saved reading was unusable; the rest of the entry still counts.
     "old_reading" next to an error is out of date: never treat it as current usage.
-    If Claude refused the check, don't wait or retry: ask the user for the usage meter.
+    "note" on Claude's entry says when the reading lists no 5-hour (session) limit, as on Claude
+    Ultra. Then don't look for one, ask about one or hold work back because of one, unless the
+    user says the account has one: T3 Code leaves out a limit it has no number for.
+    If Claude refused the check, don't wait or retry. Follow the user's rules for that case; if
+    there are none, ask the user for the usage meter.
     """
     names = list(READERS) if provider == "all" else [provider]
     with ThreadPoolExecutor() as pool:
