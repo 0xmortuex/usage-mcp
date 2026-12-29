@@ -348,17 +348,23 @@ def read_codex() -> dict[str, Any]:
 
 
 def read_antigravity() -> dict[str, Any]:
-    result = subprocess.run(
+    process = subprocess.Popen(
         [_executable("agy"), "usage", "--json"],
         stdin=subprocess.DEVNULL,  # stdin is the MCP channel; a child must not read it
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
         text=True,
         encoding="utf-8",
-        timeout=TIMEOUT_S,
     )
-    if result.returncode != 0:
-        raise UsageError(f"'agy usage --json' failed with exit code {result.returncode}")
-    return {"limits": parse_antigravity(json.loads(result.stdout))}
+    try:
+        output, _ = process.communicate(timeout=TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        _kill_tree(process)  # subprocess.run would wait for everything agy started
+        process.communicate(timeout=5)
+        raise UsageError(f"'agy usage --json' did not answer (limit {TIMEOUT_S} seconds)") from None
+    if process.returncode != 0:
+        raise UsageError(f"'agy usage --json' failed with exit code {process.returncode}")
+    return {"limits": parse_antigravity(json.loads(output))}
 
 
 READERS: dict[str, Callable[[], dict[str, Any]]] = {

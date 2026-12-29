@@ -418,8 +418,9 @@ def test_process_is_killed_even_if_taskkill_fails(monkeypatch):
     assert process.wait(timeout=5) != 0
 
 
-def test_codex_that_never_answers_becomes_an_error(monkeypatch, tmp_path):
-    silent = tmp_path / ("codex.cmd" if sys.platform == "win32" else "codex")
+@pytest.mark.parametrize("provider, message", [("codex", "without answering"), ("antigravity", "did not answer")])
+def test_a_program_that_never_answers_becomes_an_error(monkeypatch, tmp_path, provider, message):
+    silent = tmp_path / ("silent.cmd" if sys.platform == "win32" else "silent")
     code = "import time; time.sleep(60)"
     if sys.platform == "win32":
         silent.write_text(f'@"{sys.executable}" -c "{code}"\n')
@@ -429,5 +430,5 @@ def test_codex_that_never_answers_becomes_an_error(monkeypatch, tmp_path):
     monkeypatch.setattr(server, "TIMEOUT_S", 2)
     monkeypatch.setattr(server, "_executable", lambda name: str(silent))
     started = time.monotonic()
-    assert "without answering" in server.read_provider("codex")["error"]
+    assert message in server.read_provider(provider)["error"]
     assert time.monotonic() - started < 20
